@@ -61,9 +61,11 @@ function Select({
 export function OrderFilters({
   filters,
   onChange,
+  nativeBrokerages,
 }: {
   filters: Filters;
   onChange: (next: Filters) => void;
+  nativeBrokerages?: readonly { name: string; label: string }[];
 }) {
   const { t } = useTranslation();
   const { data: brokerages } = useBrokerages();
@@ -79,7 +81,7 @@ export function OrderFilters({
         onChange={(vendor) => onChange({ ...filters, vendor: vendor || null })}
       >
         <option value="">{all}</option>
-        {(brokerages ?? []).map((b) => (
+        {[...(brokerages ?? []), ...(nativeBrokerages ?? [])].map((b) => (
           <option key={b.name} value={b.name}>
             {b.label}
           </option>

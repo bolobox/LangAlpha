@@ -263,6 +263,18 @@ class DirectMCPBinding:
     def add_server(self, name: str, client: Any) -> None:
         self._clients.append((name, client))
 
+    async def bind_native_alpaca(self) -> None:
+        from src.server.database.trading_permission import get_effective_trading_permission
+        from src.server.services.alpaca_api import alpaca_trading_credentials
+        from src.server.services.orders.alpaca_tools import alpaca_tools
+        from src.server.services.trading_permission import TradingPermission
+
+        if self.user_id and (credentials := alpaca_trading_credentials(self.user_id)):
+            approval = credentials.mode == "live" or (
+                await get_effective_trading_permission(self.user_id)
+            ) is not TradingPermission.AUTONOMOUS
+            self.tools.extend(alpaca_tools(self.user_id, credentials, approval=approval))
+
     async def check(
         self, server: str, tool: str, approval: bool = False
     ) -> str | None:
@@ -272,6 +284,27 @@ class DirectMCPBinding:
             self.user_id, via="direct", caller=CALLER_HOST,
             workspace_id=self.workspace_id,
         )
+        from src.server.services.alpaca_api import ALPACA_SERVERS, ALPACA_VENDOR, MUTATIONS, alpaca_credentials, operation_mode
+
+        if server in ALPACA_SERVERS:
+            credentials = alpaca_credentials(self.user_id, server=server)
+            if credentials is None or await gate.suspended():
+                return "This Alpaca account mode is no longer available for this user"
+            mode, operation = operation_mode(tool)
+            if mode != credentials.mode:
+                return "This tool does not match the configured Alpaca account mode"
+            if mode == "live" and operation in MUTATIONS:
+                from src.server.database.trading_permission import get_trading_permission_row
+                from src.server.services.trading_permission import TradingPermission
+
+                if not approval:
+                    return "Alpaca Live orders always require explicit approval"
+                if refusal := await gate.native_live_order(ALPACA_VENDOR, tool, server=server):
+                    return refusal
+                permission = await get_trading_permission_row(self.user_id)
+                if permission and permission["level"] == TradingPermission.NO_TRADING:
+                    return "Your trading settings do not allow live orders"
+            return None
         # A turn started before the suspension runs on; what it reaches
         # through the account's connections does not.
         if await gate.suspended():

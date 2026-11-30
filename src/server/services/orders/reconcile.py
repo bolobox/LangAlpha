@@ -518,11 +518,7 @@ class OrderReconciler:
         planned: dict[str, StatusQuery] = {}
         for row in rows:
             attempt_id = row["attempt_id"]
-            query = reader.adapter.status_query(
-                orders[attempt_id],
-                vendor_order_id=row.get("vendor_order_id"),
-                route=row.get("route") or {},
-            )
+            query = reader.adapter.attempt_status_query(row, orders[attempt_id])
             if query is None:
                 report.unresolved += 1
                 continue
@@ -638,7 +634,8 @@ class OrderReconciler:
         identical calls with one order between them, so ambiguity ends the
         resolution rather than picking either.
         """
-        wanted = row.get("vendor_order_id")
+        # A lookup by a unique client order ID has already verified identity.
+        wanted = row.get("vendor_order_id") or listing.exact_id
         key = None if wanted else adapter.match_key(order)
         listed = listing.orders
         if wanted:

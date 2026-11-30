@@ -71,7 +71,10 @@ export function OrderApprovalCard({
   // not read, and of a spread's legs, which the ticket names only by count or
   // strategy, so for those they start open rather than one click away.
   const readFully = orderReadFully(order);
-  const [argsOpen, setArgsOpen] = useState(!readFully || order.instrument?.kind === 'combo');
+  // Alpaca's ticket can omit execution details such as the exits or trail.
+  const [argsOpen, setArgsOpen] = useState(
+    !readFully || order.instrument?.kind === 'combo' || order.vendor === 'alpaca',
+  );
   // The order names its own vendor; the server row is the fallback for a
   // vendor the shipped brokerage list does not carry.
   const vendorLabel = useDirectToolVendorLabel(order.vendor || data.server || '');

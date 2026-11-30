@@ -18,6 +18,16 @@ from typing import Any, Literal
 from src.config.env import EGRESS_RELAY_SECRET
 from src.server.database.mcp_oauth import SERVABLE, get_connection, list_connections
 from src.server.database.order_reconciliation import active_grant_for_connection
+from src.server.services.alpaca_api import (
+    ALPACA_SERVERS,
+    ALPACA_VENDOR,
+    LOOKUP,
+    AlpacaRequestError,
+    AlpacaCredentials,
+    alpaca_credentials,
+    order_path,
+    request,
+)
 from src.server.services.brokerage_capabilities import order_tool, vendor_for_url
 from src.server.services.brokerage_orders import (
     ListingIncomplete,
@@ -65,6 +75,7 @@ class Listing:
 
     orders: list[VendorOrder]
     complete: bool
+    exact_id: str | None = None
 
 
 class NotAStatusRead(Exception):
@@ -101,6 +112,8 @@ def _result_body(result: Any) -> Any:
 
 def is_status_read(vendor: str, query: StatusQuery) -> bool:
     """Whether ``query`` only reads: the capability map names no order tool for it."""
+    if vendor == ALPACA_VENDOR:
+        return query.tool == LOOKUP
     return order_tool(vendor, query.tool) is None
 
 
@@ -114,10 +127,11 @@ class StatusReader:
     adapter: OrderAdapter
     grant: dict[str, str]
     reader: str
+    alpaca: AlpacaCredentials | None = None
 
     def client(self) -> Any:
-        """An MCP client for this reader's calls, made by the host rather than
-        a sandbox."""
+        if self.alpaca is not None:
+            return self.alpaca.client()
         minted = mint_relay_jwt(
             EGRESS_RELAY_SECRET,
             user_id=self.user_id,
@@ -131,6 +145,19 @@ class StatusReader:
         """Every page the vendor offers, up to the bound, and whether that was all."""
         if not is_status_read(self.vendor, query):
             raise NotAStatusRead(query.tool)
+        if self.alpaca is not None:
+            try:
+                if client_order_id := query.args.get("client_order_id"):
+                    body = await request(client, "GET", "./orders:by_client_order_id", params={"client_order_id": client_order_id})
+                else:
+                    body = await request(client, "GET", order_path(str(query.args["order_id"])), params={"nested": "true"})
+            except AlpacaRequestError as exc:
+                if exc.status_code != 404:
+                    raise
+                # A missing result cannot prove a timed-out submission did not run.
+                return Listing([], complete=False)
+            orders = self.adapter.parse_status(query, body)
+            return Listing(orders, complete=True, exact_id=orders[0].vendor_order_id)
         orders: list[VendorOrder] = []
         page: StatusQuery | None = query
         for _ in range(MAX_LISTING_PAGES):
@@ -189,6 +216,18 @@ async def status_reader(
     looked up, so a brokerage that cannot do what the caller needs is told as
     that rather than as whatever the grant says.
     """
+    if server in ALPACA_SERVERS:
+        # Native reads follow attempts already recorded by a private turn.
+        # The generic external-order watch can also be called from shared turns.
+        if by_vendor:
+            return Unreachable("unsupported", server, ALPACA_VENDOR)
+        credentials = alpaca_credentials(user_id, server=server)
+        if credentials is None:
+            return Unreachable("no_connection", server, ALPACA_VENDOR)
+        adapter = adapter_for(ALPACA_VENDOR)
+        if adapter is None or (serves is not None and not serves(ALPACA_VENDOR, adapter)):
+            return Unreachable("unsupported", server, ALPACA_VENDOR)
+        return StatusReader(user_id, server, ALPACA_VENDOR, adapter, {}, reader, alpaca=credentials)
     connection = await _connection(user_id, server, by_vendor=by_vendor)
     if connection is None:
         return Unreachable("no_connection", server)

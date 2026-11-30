@@ -157,6 +157,7 @@ export interface OrderAttempt {
 export interface OrderPage {
   items: OrderAttempt[];
   next_cursor: string | null;
+  native_brokerages?: { name: string; label: string }[];
 }
 
 export interface OrderFilters {

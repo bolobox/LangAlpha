@@ -62,7 +62,7 @@ def group_lock_key(user_id: str, server: str) -> str:
 _CANDIDATE_COLUMNS = """
     attempt_id, user_id, workspace_id, thread_id, server, vendor, tool, action,
     mode, account_ref, order_json, status, vendor_order_id, route,
-    executed_at, created_at, updated_at, unlisted_at
+    dispatched_at, executed_at, created_at, updated_at, unlisted_at
 """
 
 # ``OPEN_STATUSES`` is the sweep's candidate set: a row in one of those states

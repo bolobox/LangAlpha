@@ -103,7 +103,10 @@ export type OrderTimeInForce =
   | 'gtc'
   | 'overnight'
   | 'overnight_next_day'
-  | 'at_the_open';
+  | 'at_the_open'
+  | 'at_the_close'
+  | 'ioc'
+  | 'fok';
 
 /** Which hours an order may trade in. `rth` is the regular session alone. */
 export type OrderSession = 'rth' | 'rth_plus_ext' | 'overnight' | 'all_day';
@@ -115,6 +118,7 @@ export type OrderType =
   | 'limit'
   | 'stop'
   | 'stop_limit'
+  | 'trailing_stop'
   | 'market_if_touched'
   | 'limit_if_touched'
   | 'auction'

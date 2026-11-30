@@ -160,6 +160,11 @@ class AgentInputs:
         if project is not None and acting_for and acting_for != workspace_id:
             project = replace(project, acting_for=acting_for)
         borrowed = ThreadStart.of(fork).borrowed
+        direct_tools = await direct_tools_for_turn(
+            session, user_id=identity.owner, workspace_id=workspace_id, view=tool_view
+        )
+        if not identity.shared and identity.sender and identity.sender == identity.owner:
+            await direct_tools.bind_native_alpaca()
         return cls(
             identity=identity,
             thread_id=thread_id,
@@ -170,9 +175,7 @@ class AgentInputs:
             # Off the resolve, not the bind, so it moves only when a setting does.
             user_profile=with_trading_rule(user_profile, tool_view.trading_rule),
             # The connectors are the workspace owner's, as on the computer.
-            direct_mcp=await direct_tools_for_turn(
-                session, user_id=identity.owner, workspace_id=workspace_id, view=tool_view
-            ),
+            direct_mcp=direct_tools,
             computer_id=session.computer_id,
             thread_history=(
                 await private_thread_history(

@@ -106,6 +106,7 @@ function Orders() {
   // "connect a broker" invitation is wrong for someone who has one, so an
   // unsettled read gets the ordinary empty line instead.
   const hasBrokerage = useHasConnectedBrokerage();
+  const nativeBrokerages = data?.pages[0]?.native_brokerages;
   const filtered = !!(
     filters.vendor ||
     filters.mode ||
@@ -145,7 +146,7 @@ function Orders() {
           </div>
 
           <div className="flex flex-col gap-4">
-            <OrderFilters filters={filters} onChange={setFilters} />
+            <OrderFilters filters={filters} onChange={setFilters} nativeBrokerages={nativeBrokerages} />
 
             {/* Only when there is nothing to show. The same `error` is raised
                 by a later page failing, and the pages already read stay in the
@@ -158,7 +159,7 @@ function Orders() {
             ) : orders.length === 0 ? (
               filtered ? (
                 <ListEmpty>{t('orders:noMatches')}</ListEmpty>
-              ) : hasBrokerage === false ? (
+              ) : hasBrokerage === false && !nativeBrokerages?.length ? (
                 <EmptyState
                   message={t('orders:empty.noBrokerage')}
                   action={

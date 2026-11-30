@@ -21,10 +21,12 @@ from fastapi import APIRouter, HTTPException, Query
 
 from src.server.database.order_attempts import PAGE_SIZE, get_attempt, list_attempts
 from src.server.models.orders import (
+    NativeOrderBroker,
     OrderAttempt,
     OrderAttemptList,
     attempt_row_to_response,
 )
+from src.server.services.alpaca_api import ALPACA_VENDOR, alpaca_trading_credentials
 from src.server.utils.api import CurrentUserId, handle_api_exceptions
 
 logger = logging.getLogger(__name__)
@@ -64,9 +66,12 @@ async def list_orders(
         )
     except ValueError:
         raise HTTPException(status_code=400, detail="Invalid cursor")
+    alpaca = alpaca_trading_credentials(user_id)
     return OrderAttemptList(
         items=[attempt_row_to_response(row) for row in rows],
         next_cursor=next_cursor,
+        native_brokerages=[NativeOrderBroker(name=ALPACA_VENDOR, label="Alpaca")]
+        if alpaca else [],
     )
 
 

@@ -280,6 +280,9 @@ class StubAdapter:
     def status_query(self, order, *, vendor_order_id=None, route=None):
         return StatusQuery("sim_trade_history_order_list", {"acc_id": "acct"})
 
+    def attempt_status_query(self, row, order):
+        return self.status_query(order, vendor_order_id=row.get("vendor_order_id"), route=row.get("route") or {})
+
     def parse_status(self, query, body):
         self.queried.append(query)
         if self.error is not None:

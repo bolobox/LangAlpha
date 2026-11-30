@@ -21,5 +21,8 @@ export function useDirectToolVendor(server: string): DirectToolVendor | null {
 /** The vendor's label when known, else the server name as written. */
 export function useDirectToolVendorLabel(server: string): string {
   const vendor = useDirectToolVendor(server);
+  if (server === 'alpaca') return 'Alpaca';
+  if (server === 'alpaca-paper') return 'Alpaca Paper';
+  if (server === 'alpaca-live') return 'Alpaca Live';
   return vendor?.label || server;
 }

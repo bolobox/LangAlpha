@@ -204,6 +204,13 @@ class OrderAdapter(ABC):
         for this order's book answers None rather than a call that mutates one.
         """
 
+    def attempt_status_query(
+        self, row: Mapping[str, Any], order: BrokerOrder | None
+    ) -> StatusQuery | None:
+        return self.status_query(
+            order, vendor_order_id=row.get("vendor_order_id"), route=row.get("route") or {}
+        )
+
     @abstractmethod
     def parse_status(self, query: StatusQuery, body: ResultBody) -> list[VendorOrder]:
         """The orders one status read returned, empty when it returned none.
@@ -277,12 +284,15 @@ def adapter_for(vendor: str) -> OrderAdapter | None:
     """The adapter for a vendor key, or None where orders are not modeled yet."""
     # Imported here rather than at module scope: the vendor modules import this
     # one for the contract, so the registry has to resolve after they load.
+    from src.server.services.brokerage_orders.alpaca import AlpacaOrderAdapter
     from src.server.services.brokerage_orders.ibkr import IbkrOrderAdapter
     from src.server.services.brokerage_orders.moomoo import MoomooOrderAdapter
     from src.server.services.brokerage_orders.robinhood import RobinhoodOrderAdapter
     from src.server.services.brokerage_orders.webull import WebullOrderAdapter
 
     match (vendor or "").strip().casefold():
+        case "alpaca":
+            return AlpacaOrderAdapter()
         case "moomoo":
             return MoomooOrderAdapter()
         case "robinhood":

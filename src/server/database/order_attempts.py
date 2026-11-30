@@ -19,6 +19,7 @@ from psycopg.rows import dict_row
 
 from src.server.database.mcp_servers import get_catalog_server
 from src.server.database.pool import get_db_connection
+from src.server.services.alpaca_api import ALPACA_PAPER, ALPACA_VENDOR
 from src.server.services.brokerage_capabilities import OrderAction
 from src.server.services.brokerage_orders import AttemptStatus, OrderOutcome
 from src.server.services.brokerage_orders.models import (
@@ -28,6 +29,7 @@ from src.server.services.brokerage_orders.models import (
     TERMINAL_STATUSES,
 )
 from src.server.services.tool_binding import inputs_from_row, order_policy
+from src.server.services.trading_permission import TradingPermission
 from src.server.utils.pg_sanitize import SafeJson, strip_pg_nul_str
 
 logger = logging.getLogger(__name__)
@@ -491,16 +493,25 @@ async def _refused_as_asking(cur, attempt_id: str) -> bool:
     if found is None:
         return False
     await _lock_order_approval(cur, found["user_id"])
-    row = await get_catalog_server(
-        found["user_id"], found["server"] or "", conn=cur.connection
-    )
-    policy = order_policy(
-        found["vendor"],
-        found["tool"] or "",
-        order_approval=inputs_from_row(row).order_approval,
-    )
-    if policy is None or not policy.approval:
-        return False
+    if found["server"] == ALPACA_PAPER and found["vendor"] == ALPACA_VENDOR:
+        from src.server.database.trading_permission import get_effective_trading_permission
+
+        permission = await get_effective_trading_permission(
+            found["user_id"], conn=cur.connection
+        )
+        if permission is TradingPermission.AUTONOMOUS:
+            return False
+    else:
+        row = await get_catalog_server(
+            found["user_id"], found["server"] or "", conn=cur.connection
+        )
+        policy = order_policy(
+            found["vendor"],
+            found["tool"] or "",
+            order_approval=inputs_from_row(row).order_approval,
+        )
+        if policy is None or not policy.approval:
+            return False
     await cur.execute(
         """
         UPDATE order_attempts
@@ -697,7 +708,7 @@ async def fetch_attempt_status(attempt_id: str) -> dict[str, Any] | None:
             await cur.execute(
                 """
                 SELECT attempt_id, user_id, status, tool, tool_call_id,
-                       vendor, args_sha256
+                       vendor, server, mode, approval_required, args_sha256
                   FROM order_attempts
                  WHERE attempt_id = %s
                 """,

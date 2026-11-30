@@ -16,7 +16,7 @@ from __future__ import annotations
 from datetime import datetime
 from typing import Any
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from ptc_agent.agent.middleware.order_governance import RECEIPT_KEY
 from src.server.services.brokerage_orders import Failure
@@ -113,9 +113,15 @@ class OrderAttempt(BaseModel):
     unlisted_at: datetime | None = None
 
 
+class NativeOrderBroker(BaseModel):
+    name: str
+    label: str
+
+
 class OrderAttemptList(BaseModel):
     items: list[OrderAttempt]
     next_cursor: str | None = None
+    native_brokerages: list[NativeOrderBroker] = Field(default_factory=list)
 
 
 def _summary(order: Any) -> OrderSummary | None:

@@ -72,6 +72,10 @@ class PolicyGate:
             return None
         return await self._withheld(TRADING, server, tool, {"vendor": vendor, **detail})
 
+    async def native_live_order(self, vendor: str, tool: str, *, server: str) -> str | None:
+        # Native orders are identified by their binding, not by an MCP endpoint.
+        return await self._withheld(TRADING, server, tool, {"vendor": vendor})
+
     async def _withheld(
         self, rule: str, server: str, tool: str | None, detail: dict[str, Any]
     ) -> str | None:

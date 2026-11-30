@@ -11,8 +11,9 @@ from src.server.database.mcp_config_version import bump_user_versions
 from src.server.database.order_attempts import refuse_unasked_attempts
 from src.server.database.pool import get_db_connection
 from src.server.database.user_lock import lock_user_writes
+from src.server.services.alpaca_api import ALPACA_PAPER
 from src.server.services.tool_binding import REAL_MONEY_MODES
-from src.server.services.trading_permission import TradingPermission
+from src.server.services.trading_permission import TradingPermission, effective_permission
 
 logger = logging.getLogger(__name__)
 
@@ -29,6 +30,11 @@ async def get_trading_permission_row(
                 (user_id,),
             )
             return await cur.fetchone()
+
+
+async def get_effective_trading_permission(user_id: str, *, conn=None) -> TradingPermission:
+    row = await get_trading_permission_row(user_id, conn=conn) or {}
+    return effective_permission(row.get("level"), row.get("agreement_version"))
 
 
 async def set_trading_permission(
@@ -83,6 +89,8 @@ async def set_trading_permission(
             # write holds a workspace row while waiting on the other's lock.
             if level.asks:
                 await refuse_unasked_attempts(user_id, REAL_MONEY_MODES, conn=db)
+            if effective_permission(level, accepted) is not TradingPermission.AUTONOMOUS:
+                await refuse_unasked_attempts(user_id, ("paper",), server=ALPACA_PAPER, conn=db)
             await bump_user_versions(cur, user_id)
     logger.info(
         "[TRADING] user %s trading permission -> %s (agreement %s)",

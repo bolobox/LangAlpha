@@ -47,8 +47,8 @@ def db(monkeypatch) -> _Db:
     async def _connection(conn=None):
         yield db
 
-    async def _refuse(user_id, modes, *, conn):
-        db.log.append("refuse")
+    async def _refuse(user_id, modes, *, server=None, conn):
+        db.log.append(f"refuse:{server or '*'}:{','.join(modes)}")
         return []
 
     monkeypatch.setattr(module, "get_db_connection", _connection)
@@ -74,12 +74,23 @@ async def test_the_write_takes_the_workspace_insert_lock_before_it_writes(db):
 async def test_a_level_that_asks_refuses_before_it_bumps(db):
     await module.set_trading_permission("user-1", TradingPermission.APPROVE_EACH, None)
 
-    assert db.log.index("refuse") < _bump(db.log)
+    assert db.log.index("refuse:*:live,staged") < _bump(db.log)
+    assert db.log.index("refuse:alpaca-paper:paper") < _bump(db.log)
 
 
 @pytest.mark.asyncio
-async def test_a_level_that_skips_approval_refuses_nothing(db):
+async def test_plan_first_refuses_only_native_paper(db):
+    await module.set_trading_permission("user-1", TradingPermission.PLAN_FIRST, 1)
+
+    assert [entry for entry in db.log if entry.startswith("refuse:")] == [
+        "refuse:alpaca-paper:paper"
+    ]
+    assert db.log.index("refuse:alpaca-paper:paper") < _bump(db.log)
+
+
+@pytest.mark.asyncio
+async def test_full_autonomy_refuses_nothing(db):
     await module.set_trading_permission("user-1", TradingPermission.AUTONOMOUS, 1)
 
-    assert "refuse" not in db.log
+    assert not any(entry.startswith("refuse:") for entry in db.log)
     assert db.log[-1] == "COMMIT"

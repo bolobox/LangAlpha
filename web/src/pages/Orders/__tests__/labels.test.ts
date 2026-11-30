@@ -66,9 +66,12 @@ describe('order label keys', () => {
   // and an untranslated one renders as its own wire value on an order row.
   it('covers every duration an order can stand for', () => {
     expect(Object.keys(ORDER_TIME_IN_FORCE_KEY).sort()).toEqual([
+      'at_the_close',
       'at_the_open',
       'day',
+      'fok',
       'gtc',
+      'ioc',
       'overnight',
       'overnight_next_day',
     ]);

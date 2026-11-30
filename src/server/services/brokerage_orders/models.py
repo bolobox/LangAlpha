@@ -170,6 +170,7 @@ OrderType = Literal[
     "limit",
     "stop",
     "stop_limit",
+    "trailing_stop",
     "market_if_touched",
     "limit_if_touched",
     "auction",
@@ -179,7 +180,8 @@ OrderType = Literal[
 # through the overnight session, one that lives through it and the day after,
 # and one that waits for the opening auction.
 TimeInForce = Literal[
-    "day", "gtc", "overnight", "overnight_next_day", "at_the_open"
+    "day", "gtc", "overnight", "overnight_next_day", "at_the_open",
+    "at_the_close", "ioc", "fok",
 ]
 Session = Literal["rth", "rth_plus_ext", "overnight", "all_day"]
 OptionRight = Literal["C", "P"]

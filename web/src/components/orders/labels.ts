@@ -40,6 +40,7 @@ export const ORDER_TYPE_KEY: Record<OrderType, string> = {
   limit: 'orders:orderType.limit',
   stop: 'orders:orderType.stop',
   stop_limit: 'orders:orderType.stop_limit',
+  trailing_stop: 'orders:orderType.trailing_stop',
   market_if_touched: 'orders:orderType.market_if_touched',
   limit_if_touched: 'orders:orderType.limit_if_touched',
   auction: 'orders:orderType.auction',
@@ -57,6 +58,9 @@ export const ORDER_TIME_IN_FORCE_KEY: Record<OrderTimeInForce, string> = {
   overnight: 'orders:timeInForce.overnight',
   overnight_next_day: 'orders:timeInForce.overnight_next_day',
   at_the_open: 'orders:timeInForce.at_the_open',
+  at_the_close: 'orders:timeInForce.at_the_close',
+  ioc: 'orders:timeInForce.ioc',
+  fok: 'orders:timeInForce.fok',
 };
 
 export const ORDER_SESSION_KEY: Record<OrderSession, string> = {

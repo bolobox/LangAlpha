@@ -55,6 +55,7 @@
     "limit": "Limit",
     "stop": "Stop",
     "stop_limit": "Stop limit",
+    "trailing_stop": "Trailing stop",
     "market_if_touched": "Market if touched",
     "limit_if_touched": "Limit if touched",
     "auction": "Auction",
@@ -65,7 +66,10 @@
     "gtc": "Good till cancelled",
     "overnight": "Overnight",
     "overnight_next_day": "Overnight into the next day",
-    "at_the_open": "At the open"
+    "at_the_open": "At the open",
+    "at_the_close": "At the close",
+    "ioc": "Immediate or cancel",
+    "fok": "Fill or kill"
   },
   "session": {
     "rth": "Regular hours",
