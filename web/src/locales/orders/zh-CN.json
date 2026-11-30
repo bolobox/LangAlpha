@@ -135,6 +135,25 @@
     "thread": "对话",
     "openThread": "打开对话"
   },
+  "alpaca": {
+    "orderClass": "订单结构",
+    "bracket": "括号订单",
+    "oco": "二选一订单 (OCO)",
+    "oto": "触发另一订单 (OTO)",
+    "mleg": "多腿订单",
+    "takeProfit": "止盈限价",
+    "stopLoss": "止损触发价",
+    "stopLossLimit": "止损限价",
+    "trailPrice": "跟踪金额",
+    "trailPercent": "跟踪百分比",
+    "trail": "更新后的跟踪值",
+    "legs": "期权腿",
+    "positionIntent": "开平仓方向",
+    "buyToOpen": "买入开仓",
+    "buyToClose": "买入平仓",
+    "sellToOpen": "卖出开仓",
+    "sellToClose": "卖出平仓"
+  },
   "statusGroup": {
     "awaiting": "等待你批准",
     "open": "进行中",

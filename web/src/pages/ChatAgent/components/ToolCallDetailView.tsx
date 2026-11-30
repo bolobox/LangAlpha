@@ -15,7 +15,7 @@ import { TaskStatusChip, taskCardStatusKind } from './taskStatusUi';
 import iconRobo from '../../../assets/img/icon-robo.png';
 import iconRoboSing from '../../../assets/img/icon-robo-sing.png';
 import { parseDisplayableResults, buildRichResultMap, resolveSnippet } from './webSearchUtils';
-import { isDirectToolName } from '../utils/directTools';
+import { directToolIdentity } from '../utils/directTools';
 import { DirectToolDetail } from './mcp/DirectToolDetail';
 import { ToolCallCommandState } from './commands/CommandState';
 import { isCommandTool } from './commands/commandWords';
@@ -394,7 +394,7 @@ function panelBody(
   // An order call lands here too, with no receipt above it: the receipt is the
   // card this panel was opened from, still in the thread beside it, and a
   // second copy of it reads as a second order.
-  if (isDirectToolName(toolName)) {
+  if (directToolIdentity(toolName, artifact)) {
     return <DirectToolDetail toolName={toolName} args={args} content={content} artifact={artifact} isFailed={toolCallProcess.isFailed} />;
   }
 

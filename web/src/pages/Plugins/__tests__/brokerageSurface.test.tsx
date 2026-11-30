@@ -8,6 +8,7 @@ import { LoopbackRequiredError } from '@/pages/ChatAgent/utils/api';
 import type {
   CatalogServer,
   McpPendingStart,
+  NativeOrderBroker,
   PendingSignIn,
   StartMcpOauthOptions,
 } from '@/pages/ChatAgent/utils/api';
@@ -118,6 +119,17 @@ vi.mock('../hooks/useWorkspaceOptions', () => ({
   useHomeOption: () => undefined,
 }));
 
+// The orders page's overview, which is how the tab learns a deployment-managed
+// broker exists before it has an order. Only that query is stubbed; the rest of
+// the module answers for the nav gate as it does in the app.
+let nativeBrokers: NativeOrderBroker[] = [];
+vi.mock('@/hooks/useOrdersVisible', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/hooks/useOrdersVisible')>()),
+  useOrderOverview: () => ({
+    data: { items: [], next_cursor: null, native_brokerages: nativeBrokers },
+  }),
+}));
+
 // The connect lifecycle runs for real: the question a vendor's terms raise is
 // the hook's, not this tab's, and a stub in its place would test the strip
 // while leaving the gate itself unexercised. Only the calls that leave the
@@ -223,6 +235,7 @@ beforeEach(() => {
   shipped = [RH, IBKR];
   registryAnswered = true;
   catalogServers = [];
+  nativeBrokers = [];
   toggleBrokerage.mockClear();
   startConnect.mockClear();
   startPending.mockClear();
@@ -297,6 +310,33 @@ describe('the brokerages tab', () => {
     // Under the vendor's name, not the catalog row's.
     expect(screen.getByText('Robinhood')).toBeInTheDocument();
     expect(screen.getByText('Interactive Brokers')).toBeInTheDocument();
+  });
+
+  it('draws a deployment-managed broker beside the shipped ones, with what it can do', async () => {
+    shipped = [];
+    nativeBrokers = [
+      {
+        name: 'alpaca',
+        label: 'Alpaca',
+        mode: 'paper',
+        capabilities: [
+          { key: 'account', tone: 'caution' },
+          { key: 'paper_trading', tone: 'neutral', rung: true },
+        ],
+      },
+    ];
+    await renderTab();
+
+    const card = screen.getByTestId('native-broker-alpaca');
+    // The same card the shipped brokers draw, in the same grid: what it can do
+    // is read off it rather than left to the broker's page.
+    expect(card).toHaveClass('broker-card');
+    expect(within(card).getByText('Alpaca')).toBeInTheDocument();
+    expect(within(card).getByText('paper')).toBeInTheDocument();
+    expect(within(card).getByText('Account and positions')).toBeInTheDocument();
+    expect(within(card).getByText('Paper trading')).toBeInTheDocument();
+    expect(within(card).getByText(/simulated account/)).toBeInTheDocument();
+    expect(card.querySelector('a')?.getAttribute('href')).toBe('/orders?vendor=alpaca');
   });
 
   it('says which ones the user has not added', async () => {

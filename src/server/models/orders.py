@@ -1,9 +1,8 @@
 """One ledger row as every surface reads it: the orders API and the chat receipt.
 
 The ledger stores the whole normalized order, including the vendor's untouched
-``raw`` body and the ``extras`` no field could name. Neither leaves here, so a
-reader cannot come to depend on a vendor's own payload shape through either
-door.
+``raw`` body and broker-specific ``extras``. Only explicitly typed instruction
+fields leave here, not the raw body or the extras map.
 
 There is one projection because there is one row. ``attempt_row_to_response``
 is the only place a raw row is read, and the API answers with it while
@@ -14,11 +13,12 @@ routes on: two wire shapes, never two readings of the row.
 from __future__ import annotations
 
 from datetime import datetime
-from typing import Any
+from typing import Any, Literal
 
 from pydantic import BaseModel, Field
 
 from ptc_agent.agent.middleware.order_governance import RECEIPT_KEY
+from src.server.models.mcp_server import CapabilityGroupOption
 from src.server.services.brokerage_orders import Failure
 
 # The summary's fields, in the order a reader meets them. Anything the ledger
@@ -54,6 +54,27 @@ class OrderFees(BaseModel):
     currency: str
 
 
+class AlpacaTakeProfit(BaseModel):
+    limit_price: str
+
+
+class AlpacaStopLoss(BaseModel):
+    stop_price: str
+    limit_price: str | None = None
+
+
+class AlpacaOrderDetails(BaseModel):
+    order_class: Literal["simple", "bracket", "oco", "oto", "mleg"] | None = None
+    take_profit: AlpacaTakeProfit | None = None
+    stop_loss: AlpacaStopLoss | None = None
+    trail_price: str | None = None
+    trail_percent: str | None = None
+    trail: str | None = None
+    position_intent: (
+        Literal["buy_to_open", "buy_to_close", "sell_to_open", "sell_to_close"] | None
+    ) = None
+
+
 class OrderSummary(BaseModel):
     """The normalized order, flattened. Decimals travel as strings, as stored."""
 
@@ -73,6 +94,7 @@ class OrderSummary(BaseModel):
     time_in_force: str | None = None
     session: str | None = None
     note: str | None = None
+    alpaca: AlpacaOrderDetails | None = None
 
 
 class OrderAttempt(BaseModel):
@@ -114,8 +136,17 @@ class OrderAttempt(BaseModel):
 
 
 class NativeOrderBroker(BaseModel):
+    """A broker this deployment runs itself, with no catalog row to connect.
+
+    ``capabilities`` travels in the same vocabulary a shipped brokerage's
+    groups do, so the Brokerages tab draws one card the same way for both and
+    never restates what a broker can do in this build.
+    """
+
     name: str
     label: str
+    mode: Literal["paper", "live"] | None = None
+    capabilities: list[CapabilityGroupOption] = Field(default_factory=list)
 
 
 class OrderAttemptList(BaseModel):
@@ -124,10 +155,15 @@ class OrderAttemptList(BaseModel):
     native_brokerages: list[NativeOrderBroker] = Field(default_factory=list)
 
 
-def _summary(order: Any) -> OrderSummary | None:
+def _summary(order: Any, vendor: str) -> OrderSummary | None:
     if not isinstance(order, dict):
         return None
-    return OrderSummary(**{k: order.get(k) for k in _SUMMARY_FIELDS})
+    extras = order.get("extras")
+    alpaca = None
+    if vendor == "alpaca" and isinstance(extras, dict) and extras:
+        # Project only the typed instruction fields, never the raw broker payload.
+        alpaca = AlpacaOrderDetails.model_validate(extras)
+    return OrderSummary(alpaca=alpaca, **{k: order.get(k) for k in _SUMMARY_FIELDS})
 
 
 def _fees(fees: Any) -> OrderFees | None:
@@ -152,14 +188,14 @@ def attempt_row_to_response(row: dict[str, Any]) -> OrderAttempt:
     list filters on, and a caller should not have to reach into a nested object
     to read back the facet it just asked for.
     """
-    order = row.get("order_json")
-    summary = _summary(order)
+    vendor = str(row.get("vendor") or "")
+    summary = _summary(row.get("order_json"), vendor)
     return OrderAttempt(
         attempt_id=str(row["attempt_id"]),
         thread_id=_opt_str(row.get("thread_id")),
         workspace_id=_opt_str(row.get("workspace_id")),
         conversation_response_id=_opt_str(row.get("conversation_response_id")),
-        vendor=str(row.get("vendor") or ""),
+        vendor=vendor,
         server=row.get("server"),
         tool=row.get("tool"),
         action=row.get("action"),

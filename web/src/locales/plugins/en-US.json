@@ -58,6 +58,10 @@
         "label": "Watchlists",
         "desc": "Read your watchlists, add or remove symbols, and create or delete whole lists."
       },
+      "market_reference": {
+        "label": "Calendar and assets",
+        "desc": "Market sessions, holidays and the asset catalog, for resolving what can be traded."
+      },
       "scanners": {
         "label": "Saved scanners",
         "desc": "Read the screeners you have saved, and create, run or change them."
@@ -117,8 +121,9 @@
     "exclusiveNote": "Disconnects other AI apps linked to this account",
     "exclusiveWarning": "This account allows one connected AI platform, so connecting here replaces whichever one is connected now.",
     "grantedNone": "Granted nothing",
-    "intro": "Nothing reaches a broker until you connect it, and each connection asks first what the agent may do there.",
+    "intro": "Manage the brokerage accounts available to the agent. Connectors ask what the agent may do when you sign in; deployment-managed accounts are configured on the server.",
     "none": "This build ships no brokerage connectors.",
+    "nativeLiveApproval": "Live orders always require explicit approval.",
     "notAdded": "Not added",
     "openInMcp": "Open in Connectors",
     "redirectedNote": "Points at a custom address",
@@ -145,8 +150,10 @@
     },
     "coverage": {
       "moomoo": "US, Greater China, Japan and Southeast Asia",
-      "webull": "Stocks, options, futures, event contracts and crypto"
-    }
+      "webull": "Stocks, options, futures, event contracts and crypto",
+      "alpaca": "US equities, options and crypto"
+    },
+    "nativeConfigured": "Configured on this deployment"
   },
   "oauth": {
     "continueInBrowserTitle": "Sign-in opened in your browser",

@@ -107,6 +107,14 @@ function Orders() {
   // unsettled read gets the ordinary empty line instead.
   const hasBrokerage = useHasConnectedBrokerage();
   const nativeBrokerages = data?.pages[0]?.native_brokerages;
+  const brokerOptions = useMemo(() => {
+    const options = new Map(nativeBrokerages?.map((broker) => [broker.name, broker.label]));
+    for (const order of orders) {
+      if (order.vendor === 'alpaca') options.set('alpaca', 'Alpaca');
+    }
+    if (filters.vendor === 'alpaca') options.set('alpaca', 'Alpaca');
+    return Array.from(options, ([name, label]) => ({ name, label }));
+  }, [filters.vendor, nativeBrokerages, orders]);
   const filtered = !!(
     filters.vendor ||
     filters.mode ||
@@ -146,7 +154,7 @@ function Orders() {
           </div>
 
           <div className="flex flex-col gap-4">
-            <OrderFilters filters={filters} onChange={setFilters} nativeBrokerages={nativeBrokerages} />
+            <OrderFilters filters={filters} onChange={setFilters} nativeBrokerages={brokerOptions} />
 
             {/* Only when there is nothing to show. The same `error` is raised
                 by a later page failing, and the pages already read stay in the

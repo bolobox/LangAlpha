@@ -5,6 +5,9 @@ import { queryKeys } from '@/lib/queryKeys';
 import type { OrderAttempt, OrderPage } from '@/pages/ChatAgent/utils/api';
 import { renderHookWithProviders } from '@/test/utils';
 import { useOrder } from '../useOrders';
+import { useOrdersVisible } from '../useOrdersVisible';
+
+vi.mock('../useConnectedBrokerage', () => ({ useHasConnectedBrokerage: () => false }));
 
 const getOrder = vi.fn();
 
@@ -28,6 +31,17 @@ beforeEach(() => {
 });
 
 describe('useOrder and the nav gate', () => {
+  it('shows Orders for a native broker before the first order', () => {
+    const queryClient = clientRemembering([]);
+    queryClient.setQueryData<OrderPage>(queryKeys.orders.any(), {
+      items: [],
+      next_cursor: null,
+      native_brokerages: [{ name: 'alpaca', label: 'Alpaca', mode: 'paper' }],
+    });
+    const { result } = renderHookWithProviders(useOrdersVisible, { queryClient });
+    expect(result.current).toBe(true);
+  });
+
   it('re-asks whether any order exists once it finds one the cache says is not there', async () => {
     const queryClient = clientRemembering([]);
     const { result } = renderHookWithProviders(() => useOrder('a-1'), { queryClient });

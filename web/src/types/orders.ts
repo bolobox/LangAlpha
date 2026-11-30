@@ -196,6 +196,16 @@ export type OrderInstrument =
  * terms. Everything past the instrument is optional because a cancel, a
  * replace and a confirm are orders too, and each knows only a slice of this.
  */
+export interface AlpacaOrderDetails {
+  order_class?: 'simple' | 'bracket' | 'oco' | 'oto' | 'mleg' | null;
+  take_profit?: { limit_price: string } | null;
+  stop_loss?: { stop_price: string; limit_price?: string | null } | null;
+  trail_price?: string | null;
+  trail_percent?: string | null;
+  trail?: string | null;
+  position_intent?: 'buy_to_open' | 'buy_to_close' | 'sell_to_open' | 'sell_to_close' | null;
+}
+
 export interface OrderSummary {
   asset_class?: OrderAssetClass | null;
   /** The vendor order id, instruction id or confirm id a cancel, replace,
@@ -212,4 +222,5 @@ export interface OrderSummary {
   time_in_force?: OrderTimeInForce | null;
   session?: OrderSession | null;
   note?: string | null;
+  alpaca?: AlpacaOrderDetails | null;
 }

@@ -4,15 +4,10 @@ import { queryKeys } from '@/lib/queryKeys';
 import type { OrderPage } from '@/pages/ChatAgent/utils/api';
 import { useHasConnectedBrokerage } from './useConnectedBrokerage';
 
-/**
- * Whether the user has any order attempt at all, connected broker or not.
- *
- * One row is enough to answer, so this asks for one. A ledger row outlives
- * the connection that produced it, which is why this is its own question and
- * not a corollary of "is a broker connected".
- */
-export function useHasAnyOrder(): boolean | undefined {
-  const { data } = useQuery({
+/** One ledger row is enough to establish history. The response also carries
+ * the active native brokers, even for a user who has never placed an order. */
+export function useOrderOverview() {
+  return useQuery({
     queryKey: queryKeys.orders.any(),
     // Imported when the query runs, for the reason useHasConnectedBrokerage
     // gives: this hook loads with the app shell and the orders client need not.
@@ -20,11 +15,10 @@ export function useHasAnyOrder(): boolean | undefined {
       import('@/pages/ChatAgent/utils/api/orders').then((api) => api.getOrders({}, undefined, 1)),
     staleTime: 60_000,
   });
-  return data ? data.items.length > 0 : undefined;
 }
 
 /**
- * Re-asks `useHasAnyOrder` once a surface holds proof of a ledger row: an
+ * Re-asks `useOrderOverview` once a surface holds proof of a ledger row: an
  * attempt it fetched, or an approval card keyed to one. The nav asks that once
  * and nothing else re-asks it, so a first order this session would leave "none"
  * cached, and disconnecting the broker would then hide Orders.
@@ -53,10 +47,10 @@ export function useNoteOrderExists(known: boolean): void {
  */
 export function useOrdersVisible(): boolean | undefined {
   const hasBrokerage = useHasConnectedBrokerage();
-  const hasOrder = useHasAnyOrder();
+  const { data } = useOrderOverview();
   return useMemo(() => {
-    if (hasBrokerage === true || hasOrder === true) return true;
-    if (hasBrokerage === false && hasOrder === false) return false;
+    if (hasBrokerage === true || data?.items.length || data?.native_brokerages?.length) return true;
+    if (hasBrokerage === false && data) return false;
     return undefined;
-  }, [hasBrokerage, hasOrder]);
+  }, [hasBrokerage, data]);
 }

@@ -20,13 +20,20 @@ from uuid import UUID
 from fastapi import APIRouter, HTTPException, Query
 
 from src.server.database.order_attempts import PAGE_SIZE, get_attempt, list_attempts
+from src.server.models.mcp_server import CapabilityGroupOption
 from src.server.models.orders import (
     NativeOrderBroker,
     OrderAttempt,
     OrderAttemptList,
     attempt_row_to_response,
 )
-from src.server.services.alpaca_api import ALPACA_VENDOR, alpaca_trading_credentials
+from src.server.services.alpaca_api import (
+    ALPACA_VENDOR,
+    AlpacaCredentials,
+    alpaca_capability_keys,
+    alpaca_trading_credentials,
+)
+from src.server.services.brokerage_capabilities import groups_for_keys
 from src.server.utils.api import CurrentUserId, handle_api_exceptions
 
 logger = logging.getLogger(__name__)
@@ -70,8 +77,26 @@ async def list_orders(
     return OrderAttemptList(
         items=[attempt_row_to_response(row) for row in rows],
         next_cursor=next_cursor,
-        native_brokerages=[NativeOrderBroker(name=ALPACA_VENDOR, label="Alpaca")]
-        if alpaca else [],
+        native_brokerages=[_native_broker(alpaca)] if alpaca else [],
+    )
+
+
+def _native_broker(alpaca: AlpacaCredentials) -> NativeOrderBroker:
+    """Alpaca as the Brokerages tab reads it: a broker, its mode, and what the
+    account can do in that mode."""
+    return NativeOrderBroker(
+        name=ALPACA_VENDOR,
+        label="Alpaca",
+        mode=alpaca.mode,
+        capabilities=[
+            CapabilityGroupOption(
+                key=group.key,
+                tone=group.tone,
+                rung=group.rung,
+                requires=list(group.requires),
+            )
+            for group in groups_for_keys(alpaca_capability_keys(alpaca.mode))
+        ],
     )
 
 

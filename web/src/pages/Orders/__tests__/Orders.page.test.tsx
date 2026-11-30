@@ -204,6 +204,38 @@ describe('the orders page', () => {
     ).toBeInTheDocument();
   });
 
+  it('offers Alpaca as a filter before it has any orders', async () => {
+    catalogServers = [];
+    getOrders.mockResolvedValue({
+      items: [],
+      next_cursor: null,
+      native_brokerages: [{ name: 'alpaca', label: 'Alpaca', mode: 'paper' }],
+    });
+    renderPage('/orders');
+    expect(await screen.findByRole('option', { name: 'Alpaca' })).toHaveValue('alpaca');
+    expect(screen.getByText(/No orders yet/)).toBeInTheDocument();
+    expect(screen.queryByText(/No brokerage connected/)).toBeNull();
+  });
+
+  it('shows linked Alpaca exits and masks prices when values are hidden', async () => {
+    getOrder.mockResolvedValue(attempt({
+      vendor: 'alpaca',
+      order: {
+        currency: 'USD',
+        alpaca: { order_class: 'bracket', take_profit: { limit_price: '110.00' }, stop_loss: { stop_price: '90.00' } },
+      },
+    }));
+    renderPage(`/orders?detail=order:${ATTEMPT}`);
+    const dialog = await screen.findByRole('dialog');
+    await within(dialog).findByText('Take-profit limit');
+    expect(fieldValue(dialog, 'Order structure')).toHaveTextContent('Bracket');
+    expect(fieldValue(dialog, 'Take-profit limit')).toHaveTextContent('$110.00');
+    expect(fieldValue(dialog, 'Stop-loss trigger')).toHaveTextContent('$90.00');
+    await userEvent.click(screen.getByRole('button', { name: 'Hide amounts' }));
+    expect(dialog).not.toHaveTextContent('$110.00');
+    expect(dialog).not.toHaveTextContent('$90.00');
+  });
+
   it('points at the Plugins page when there is no broker to place one', async () => {
     catalogServers = [];
     getOrders.mockResolvedValue({ items: [], next_cursor: null });

@@ -30,6 +30,18 @@ POSITIONS = "list_positions"
 CANCEL = "cancel_order"
 LOOKUP = "get_order"
 ACCOUNT = "get_account"
+PORTFOLIO_HISTORY = "portfolio_history"
+ACTIVITIES = "account_activities"
+CLOCK = "market_clock"
+CALENDAR = "market_calendar"
+ASSET = "get_asset"
+LIST_WATCHLISTS = "list_watchlists"
+GET_WATCHLIST = "get_watchlist"
+CREATE_WATCHLIST = "create_watchlist"
+UPDATE_WATCHLIST = "update_watchlist"
+ADD_WATCHLIST_SYMBOL = "add_watchlist_symbol"
+REMOVE_WATCHLIST_SYMBOL = "remove_watchlist_symbol"
+DELETE_WATCHLIST = "delete_watchlist"
 MUTATIONS = frozenset({PLACE, SUBMIT, REPLACE, EXERCISE, CANCEL})
 
 
@@ -88,6 +100,21 @@ def alpaca_credentials(
 
 def alpaca_trading_credentials(user_id: str | None) -> AlpacaCredentials | None:
     return alpaca_credentials(user_id) if EGRESS_RELAY_SECRET else None
+
+
+def alpaca_capability_keys(mode: AlpacaMode) -> tuple[str, ...]:
+    """What an Alpaca account lets the agent do, in the brokerage vocabulary.
+
+    The mode is the deployment's, not a grant the user makes at sign-in, so one
+    order rung is in force and never both: paper's simulated account or the
+    real one. Reading and watchlists are the same either way.
+    """
+    return (
+        "account",
+        "watchlists",
+        "market_reference",
+        "trading" if mode == "live" else "paper_trading",
+    )
 
 
 class AlpacaRequestError(Exception):

@@ -1,4 +1,5 @@
 import { api } from '@/api/client';
+import type { CapabilityGroup } from './brokerages';
 import type {
   OrderAction,
   OrderAssetClass,
@@ -154,10 +155,20 @@ export interface OrderAttempt {
   unlisted_at?: string | null;
 }
 
+export interface NativeOrderBroker {
+  name: string;
+  label: string;
+  mode?: 'paper' | 'live' | null;
+  /** What the deployment-managed account can do, in the same vocabulary a
+   *  shipped broker's groups use: a native account is configured rather than
+   *  connected, so these are in force rather than a choice. */
+  capabilities?: CapabilityGroup[];
+}
+
 export interface OrderPage {
   items: OrderAttempt[];
   next_cursor: string | null;
-  native_brokerages?: { name: string; label: string }[];
+  native_brokerages?: NativeOrderBroker[];
 }
 
 export interface OrderFilters {
@@ -206,7 +217,11 @@ export async function getOrders(
   const { data } = await api.get<OrderPage>('/api/v1/orders', {
     params: ordersSearchParams(params),
   });
-  return { items: data.items ?? [], next_cursor: data.next_cursor ?? null };
+  return {
+    items: data.items ?? [],
+    next_cursor: data.next_cursor ?? null,
+    native_brokerages: data.native_brokerages,
+  };
 }
 
 export async function getOrder(attemptId: string): Promise<OrderAttempt> {

@@ -1,8 +1,10 @@
 from __future__ import annotations
 
 from collections.abc import Mapping
+from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal
 from typing import Annotated, Any, Literal
+from uuid import UUID
 
 import httpx
 from langchain_core.tools import BaseTool, ToolException, tool
@@ -15,15 +17,27 @@ from src.config.env import EGRESS_RELAY_SECRET
 from src.server.database.order_attempts import claim_dispatch, fetch_attempt_status
 from src.server.services.alpaca_api import (
     ACCOUNT,
+    ACTIVITIES,
+    ADD_WATCHLIST_SYMBOL,
     ALPACA_VENDOR,
+    ASSET,
+    CALENDAR,
     CANCEL,
+    CLOCK,
+    CREATE_WATCHLIST,
+    DELETE_WATCHLIST,
     EXERCISE,
+    GET_WATCHLIST,
     LIST_ORDERS,
+    LIST_WATCHLISTS,
     LOOKUP,
     PLACE,
+    PORTFOLIO_HISTORY,
     POSITIONS,
+    REMOVE_WATCHLIST_SYMBOL,
     REPLACE,
     SUBMIT,
+    UPDATE_WATCHLIST,
     AlpacaRequestError,
     AlpacaCredentials,
     order_path,
@@ -40,6 +54,15 @@ from src.server.services.egress.execution_token import (
 )
 
 Symbol = Annotated[str, Field(pattern=r"^[A-Z][A-Z0-9.\-]{0,14}$")]
+# Watchlists hold any tradable asset, crypto pairs included (BASE/QUOTE).
+WatchlistSymbol = Annotated[str, Field(pattern=r"^[A-Z][A-Z0-9.\-/]{0,24}$")]
+WatchlistName = Annotated[str, Field(min_length=1, max_length=64)]
+# A watchlist is addressed by id or by its name, which is unique per account.
+WatchlistRef = Annotated[str, Field(min_length=1, max_length=64)]
+SymbolList = Annotated[list[WatchlistSymbol], Field(max_length=100)]
+DateOnly = Annotated[str, Field(pattern=r"^\d{4}-\d{2}-\d{2}$")]
+Period = Literal["1D", "1W", "1M", "3M", "6M", "1A", "all"]
+Timeframe = Literal["1Min", "5Min", "15Min", "30Min", "1H", "1D"]
 Quantity = Annotated[int, Field(gt=0, strict=True)]
 Price = Annotated[
     str, Field(pattern=r"^(?:0|[1-9][0-9]*)(?:\.[0-9]{1,4})?$", max_length=20)
@@ -157,6 +180,152 @@ async def _check_asset(client: httpx.AsyncClient, spec: OrderSpec) -> None:
     ):
         if asset.get("fractionable") is not True:
             raise ToolException("Refused: equity is not fractionable on Alpaca")
+
+
+# What a watchlist read keeps: the account id and every margin and borrow field
+# are the broker's own bookkeeping, and the model needs the symbols and whether
+# they can be traded, not a second copy of the asset registry.
+_WATCHLIST_FIELDS = ("id", "name", "created_at", "updated_at")
+_ASSET_FIELDS = ("symbol", "name", "class", "exchange", "tradable", "fractionable")
+
+
+def _watchlist(data: dict[str, Any], *, assets: bool = True) -> dict[str, Any]:
+    out = {key: data[key] for key in _WATCHLIST_FIELDS if key in data}
+    if assets:
+        out["assets"] = [
+            {key: asset[key] for key in _ASSET_FIELDS if key in asset}
+            for asset in data.get("assets") or []
+        ]
+    return out
+
+
+async def _watchlist_data(
+    client: httpx.AsyncClient, ref: str
+) -> dict[str, Any]:
+    """One watchlist, addressed by id or by the account-unique name."""
+    try:
+        UUID(ref)
+        path = f"watchlists/{ref}"
+        params: dict[str, Any] = {}
+    except ValueError:
+        # The ``./`` is load-bearing: without it httpx reads the colon as a
+        # scheme and asks for /v2/by_name, which Alpaca answers 404.
+        path = "./watchlists:by_name"
+        params = {"name": ref}
+    try:
+        return await request(client, "GET", path, params=params)
+    except AlpacaRequestError as error:
+        if error.status_code == 404:
+            raise ToolException(
+                f"Refused: Alpaca has no watchlist named or numbered {ref!r}"
+            ) from None
+        raise
+
+
+def _refusal(
+    error: AlpacaRequestError, what: str, hint: str = "check the request"
+) -> ToolException:
+    """A refusal the model can act on, never the vendor's own text."""
+    if error.status_code == 404:
+        return ToolException(f"Refused: Alpaca has no {what}")
+    if error.status_code == 422:
+        return ToolException(
+            f"Refused: Alpaca rejected {what} (HTTP 422); {hint}"
+        )
+    return ToolException(str(error))
+
+
+def _watchlist_error(error: AlpacaRequestError, what: str) -> ToolException:
+    return _refusal(
+        error, what, "the name may be taken or a symbol may not be tradable"
+    )
+
+
+def _watchlist_unchanged(data: dict[str, Any]) -> dict[str, Any]:
+    """The PUT body Alpaca needs to keep a watchlist as it is.
+
+    Update replaces the whole object: a name sent without symbols empties the
+    list. Reading first is what makes a rename keep what the list held.
+    """
+    return {
+        "name": data["name"],
+        "symbols": [asset["symbol"] for asset in data.get("assets") or []],
+    }
+
+
+# What an activity keeps. Alpaca's own records vary by type and carry the
+# account and the broker's bookkeeping beside the fact; the model reads what
+# happened, to which symbol, for how much.
+_ACTIVITY_FIELDS = (
+    "id",
+    "activity_type",
+    "type",
+    "transaction_time",
+    "date",
+    "symbol",
+    "side",
+    "qty",
+    "price",
+    "cum_qty",
+    "leaves_qty",
+    "order_id",
+    "order_status",
+    "net_amount",
+    "description",
+    "status",
+)
+_PORTFOLIO_FIELDS = (
+    "equity",
+    "profit_loss",
+    "profit_loss_pct",
+    "base_value",
+    "base_value_asof",
+    "timeframe",
+)
+_ASSET_DETAIL_FIELDS = (
+    "symbol",
+    "name",
+    "class",
+    "exchange",
+    "status",
+    "tradable",
+    "marginable",
+    "shortable",
+    "easy_to_borrow",
+    "fractionable",
+)
+_CALENDAR_FIELDS = ("date", "open", "close", "session_open", "session_close")
+
+
+def _activities(data: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    return [
+        {key: activity[key] for key in _ACTIVITY_FIELDS if key in activity}
+        for activity in data
+    ]
+
+
+def _portfolio(data: dict[str, Any]) -> dict[str, Any]:
+    """The equity curve, with epoch seconds read back as UTC timestamps.
+
+    The arrays are index-aligned, and the model reasons about dates far more
+    reliably than about seconds since 1970.
+    """
+    out = {key: data[key] for key in _PORTFOLIO_FIELDS if key in data}
+    out["timestamps"] = [
+        datetime.fromtimestamp(stamp, tz=timezone.utc).isoformat()
+        for stamp in data.get("timestamp") or []
+    ]
+    return out
+
+
+def _calendar_window(start: str | None, end: str | None) -> tuple[date, date]:
+    first = date.fromisoformat(start) if start else datetime.now(timezone.utc).date()
+    last = date.fromisoformat(end) if end else first + timedelta(days=7)
+    if last < first:
+        raise ToolException("Refused: the end date is before the start date")
+    if (last - first).days > 365:
+        raise ToolException("Refused: ask for a range of a year or less")
+    return first, last
 
 
 def alpaca_tools(
@@ -348,6 +517,132 @@ def alpaca_tools(
         async with credentials().client() as client:
             return await request(client, "GET", "positions", listing=True)
 
+    @tool(prefix + "portfolio_history")
+    async def portfolio_history(
+        period: Period = "1M", timeframe: Timeframe = "1D"
+    ) -> dict[str, Any]:
+        """Read this account's equity curve and profit/loss over a period.
+
+        Args:
+            period: 1D, 1W, 1M, 3M, 6M, 1A, or all since inception.
+            timeframe: 1Min, 5Min, 15Min, 30Min, 1H or 1D; intraday needs a short period.
+
+        Returns:
+            Index-aligned equity, profit/loss and percentage arrays with UTC timestamps and the base value they are measured from.
+        """
+        async with credentials().client() as client:
+            try:
+                data = await request(
+                    client,
+                    "GET",
+                    "account/portfolio/history",
+                    params={"period": period, "timeframe": timeframe},
+                )
+            except AlpacaRequestError as error:
+                raise _refusal(
+                    error,
+                    f"portfolio history {period}/{timeframe}",
+                    "use a period and timeframe Alpaca supports",
+                ) from None
+        return _portfolio(data)
+
+    @tool(prefix + "account_activities")
+    async def account_activities(
+        activity_types: Annotated[list[str], Field(max_length=20)] | None = None,
+        date: DateOnly | None = None,
+        after: Annotated[str, Field(max_length=40)] | None = None,
+        before: Annotated[str, Field(max_length=40)] | None = None,
+        limit: Annotated[int, Field(ge=1, le=100)] = 50,
+    ) -> list[dict[str, Any]]:
+        """Read fills, dividends, fees and other account activities, newest first.
+
+        Args:
+            activity_types: e.g. ["FILL"] or ["DIV", "FEE"]; omit for every type.
+            date: One day as YYYY-MM-DD, instead of a window.
+            after: ISO 8601 timestamp, exclusive lower bound.
+            before: ISO 8601 timestamp, exclusive upper bound.
+            limit: Rows to return, 1 to 100.
+        """
+        params: dict[str, Any] = {"page_size": limit}
+        if activity_types:
+            params["activity_types"] = ",".join(activity_types)
+        if date:
+            params["date"] = date
+        if after:
+            params["after"] = after
+        if before:
+            params["before"] = before
+        async with credentials().client() as client:
+            try:
+                data = await request(
+                    client, "GET", "account/activities", params=params, listing=True
+                )
+            except AlpacaRequestError as error:
+                raise _refusal(
+                    error,
+                    "account activities",
+                    "use activity types such as FILL, DIV or FEE, and ISO 8601 timestamps",
+                ) from None
+        return _activities(data)
+
+    @tool(prefix + "market_clock")
+    async def market_clock() -> dict[str, Any]:
+        """Read whether the US market is open now, and its next open and close."""
+        async with credentials().client() as client:
+            data = await request(client, "GET", "clock")
+        return {
+            key: data[key]
+            for key in ("is_open", "timestamp", "next_open", "next_close")
+            if key in data
+        }
+
+    @tool(prefix + "market_calendar")
+    async def market_calendar(
+        start: DateOnly | None = None, end: DateOnly | None = None
+    ) -> list[dict[str, Any]]:
+        """List US market sessions between two dates, with regular and extended hours.
+
+        Args:
+            start: YYYY-MM-DD; defaults to today.
+            end: YYYY-MM-DD; defaults to seven days after the start.
+        """
+        first, last = _calendar_window(start, end)
+        async with credentials().client() as client:
+            try:
+                data = await request(
+                    client,
+                    "GET",
+                    "calendar",
+                    params={"start": first.isoformat(), "end": last.isoformat()},
+                    listing=True,
+                )
+            except AlpacaRequestError as error:
+                raise _refusal(
+                    error,
+                    f"market calendar {first}..{last}",
+                    "ask for a range of a year or less",
+                ) from None
+        return [
+            {key: session[key] for key in _CALENDAR_FIELDS if key in session}
+            for session in data
+        ]
+
+    @tool(prefix + "get_asset")
+    async def get_asset(symbol: WatchlistSymbol) -> dict[str, Any]:
+        """Read one Alpaca asset: its class, exchange, tradability and fractionability.
+
+        Args:
+            symbol: Uppercase symbol; crypto pairs are written BASE/QUOTE.
+        """
+        async with credentials().client() as client:
+            try:
+                data = await request(
+                    client, "GET", "assets/" + symbol.replace("/", "%2F")
+                )
+            except AlpacaRequestError as error:
+                raise _refusal(error, f"asset {symbol!r}") from None
+        return {key: data[key] for key in _ASSET_DETAIL_FIELDS if key in data}
+
     @tool(prefix + "cancel_order")
     async def cancel_order(order_id: OrderId) -> dict[str, Any]:
         """Request cancellation of one Alpaca order.
@@ -366,16 +661,167 @@ def alpaca_tools(
                 return _rejection(error)
         return {"cancel_requested": True, "id": order_id}
 
+    @tool(prefix + "list_watchlists")
+    async def list_watchlists() -> list[dict[str, Any]]:
+        """List this Alpaca account's watchlists, by name and id.
+
+        Only the names: call get_watchlist with one of them to read its symbols.
+        """
+        async with credentials().client() as client:
+            data = await request(client, "GET", "watchlists", listing=True)
+        return [_watchlist(item, assets=False) for item in data]
+
+    @tool(prefix + "get_watchlist")
+    async def get_watchlist(watchlist: WatchlistRef) -> dict[str, Any]:
+        """Read one Alpaca watchlist's symbols, by name or id.
+
+        Args:
+            watchlist: The watchlist's name, or its UUID from list_watchlists.
+        """
+        async with credentials().client() as client:
+            return _watchlist(await _watchlist_data(client, watchlist))
+
+    @tool(prefix + "create_watchlist")
+    async def create_watchlist(
+        name: WatchlistName, symbols: SymbolList | None = None
+    ) -> dict[str, Any]:
+        """Create an Alpaca watchlist, optionally seeded with symbols.
+
+        Args:
+            name: The watchlist's name, unique in this account.
+            symbols: Uppercase symbols to start with; omit for an empty list.
+        """
+        body: dict[str, Any] = {"name": name}
+        if symbols is not None:
+            body["symbols"] = list(symbols)
+        async with credentials().client() as client:
+            try:
+                data = await request(client, "POST", "watchlists", json=body)
+            except AlpacaRequestError as error:
+                raise _watchlist_error(error, f"watchlist {name!r}") from None
+        return _watchlist(data)
+
+    @tool(prefix + "update_watchlist")
+    async def update_watchlist(
+        watchlist: WatchlistRef,
+        name: WatchlistName | None = None,
+        symbols: SymbolList | None = None,
+    ) -> dict[str, Any]:
+        """Rename an Alpaca watchlist or replace its whole symbol list.
+
+        A field left out is kept. ``symbols`` replaces every symbol, so use
+        add_watchlist_symbol or remove_watchlist_symbol to change one.
+
+        Args:
+            watchlist: The watchlist's name, or its UUID from list_watchlists.
+            name: The new name, if it is being renamed.
+            symbols: The complete new symbol list, if it is being replaced.
+        """
+        if name is None and symbols is None:
+            raise ToolException("Refused: send a new name, a new symbol list, or both")
+        async with credentials().client() as client:
+            current = await _watchlist_data(client, watchlist)
+            body = _watchlist_unchanged(current)
+            if name is not None:
+                body["name"] = name
+            if symbols is not None:
+                body["symbols"] = list(symbols)
+            try:
+                data = await request(
+                    client, "PUT", f"watchlists/{current['id']}", json=body
+                )
+            except AlpacaRequestError as error:
+                raise _watchlist_error(error, f"watchlist {watchlist!r}") from None
+        return _watchlist(data)
+
+    @tool(prefix + "add_watchlist_symbol")
+    async def add_watchlist_symbol(
+        watchlist: WatchlistRef, symbol: WatchlistSymbol
+    ) -> dict[str, Any]:
+        """Add one symbol to an Alpaca watchlist and return the updated list.
+
+        Args:
+            watchlist: The watchlist's name, or its UUID from list_watchlists.
+            symbol: Uppercase symbol; crypto pairs are written BASE/QUOTE.
+        """
+        async with credentials().client() as client:
+            current = await _watchlist_data(client, watchlist)
+            try:
+                data = await request(
+                    client,
+                    "POST",
+                    f"watchlists/{current['id']}",
+                    json={"symbol": symbol},
+                )
+            except AlpacaRequestError as error:
+                raise _watchlist_error(
+                    error, f"adding {symbol!r} to watchlist {watchlist!r}"
+                ) from None
+        return _watchlist(data)
+
+    @tool(prefix + "remove_watchlist_symbol")
+    async def remove_watchlist_symbol(
+        watchlist: WatchlistRef, symbol: WatchlistSymbol
+    ) -> dict[str, Any]:
+        """Remove one symbol from an Alpaca watchlist and return what remains.
+
+        Args:
+            watchlist: The watchlist's name, or its UUID from list_watchlists.
+            symbol: The symbol to take out, exactly as the watchlist spells it.
+        """
+        async with credentials().client() as client:
+            current = await _watchlist_data(client, watchlist)
+            try:
+                data = await request(
+                    client,
+                    "DELETE",
+                    f"watchlists/{current['id']}/{symbol.replace('/', '%2F')}",
+                )
+            except AlpacaRequestError as error:
+                raise _watchlist_error(
+                    error, f"{symbol!r} in watchlist {watchlist!r}"
+                ) from None
+        return _watchlist(data)
+
+    @tool(prefix + "delete_watchlist")
+    async def delete_watchlist(watchlist: WatchlistRef) -> dict[str, Any]:
+        """Delete an Alpaca watchlist. The symbols in it are not touched.
+
+        Args:
+            watchlist: The watchlist's name, or its UUID from list_watchlists.
+        """
+        async with credentials().client() as client:
+            current = await _watchlist_data(client, watchlist)
+            try:
+                await request(
+                    client, "DELETE", f"watchlists/{current['id']}", empty_ok=True
+                )
+            except AlpacaRequestError as error:
+                raise _watchlist_error(error, f"watchlist {watchlist!r}") from None
+        return {"deleted": True, "id": current["id"], "name": current["name"]}
+
     for bound, name, action in (
         (account, ACCOUNT, None),
         (get_order, LOOKUP, None),
         (list_orders, LIST_ORDERS, None),
         (list_positions, POSITIONS, None),
+        (portfolio_history, PORTFOLIO_HISTORY, None),
+        (account_activities, ACTIVITIES, None),
+        (market_clock, CLOCK, None),
+        (market_calendar, CALENDAR, None),
+        (get_asset, ASSET, None),
         (place_order, SUBMIT, OrderAction.PLACE),
         (place_limit_order, PLACE, OrderAction.PLACE),
         (replace_order, REPLACE, OrderAction.REPLACE),
         (cancel_order, CANCEL, OrderAction.CANCEL),
         (exercise_option, EXERCISE, OrderAction.EXERCISE),
+        (list_watchlists, LIST_WATCHLISTS, None),
+        (get_watchlist, GET_WATCHLIST, None),
+        (create_watchlist, CREATE_WATCHLIST, None),
+        (update_watchlist, UPDATE_WATCHLIST, None),
+        (add_watchlist_symbol, ADD_WATCHLIST_SYMBOL, None),
+        (remove_watchlist_symbol, REMOVE_WATCHLIST_SYMBOL, None),
+        (delete_watchlist, DELETE_WATCHLIST, None),
     ):
         warning = (
             "Uses real money."
@@ -399,6 +845,11 @@ def alpaca_tools(
     return [
         account,
         list_positions,
+        portfolio_history,
+        account_activities,
+        market_clock,
+        market_calendar,
+        get_asset,
         list_orders,
         get_order,
         place_order,
@@ -406,4 +857,11 @@ def alpaca_tools(
         cancel_order,
         exercise_option,
         place_limit_order,
+        list_watchlists,
+        get_watchlist,
+        create_watchlist,
+        update_watchlist,
+        add_watchlist_symbol,
+        remove_watchlist_symbol,
+        delete_watchlist,
     ]

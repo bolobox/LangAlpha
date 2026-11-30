@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { useOrderOverview } from '@/hooks/useOrdersVisible';
 import { toast } from '@/components/ui/use-toast';
 import {
   useBrokerages,
@@ -19,6 +20,7 @@ import { useDetailParam } from '../hooks/useDetailParam';
 import { useSectionNav } from '../hooks/useSectionNav';
 import { isPluginOwned } from '../utils/provenance';
 import { BrokerageCard } from './BrokerageCard';
+import { NativeBrokerCard } from './NativeBrokerCard';
 import { ServerDetail, type ServerDetailData } from './ServerDetail';
 import { TradingPermissionBlock } from './TradingPermissionBlock';
 import { LoadFailed } from './LoadFailed';
@@ -45,6 +47,8 @@ import { AccountsLayout } from './surface/AccountsLayout';
 export function Brokerages() {
   const { t } = useTranslation();
   const { openDetail } = useSectionNav();
+  const { data: orderOverview } = useOrderOverview();
+  const nativeBrokers = orderOverview?.native_brokerages ?? [];
   const { data: brokerages, isLoading: loadingOffers, error, refetch } = useBrokerages();
   const {
     data: catalog,
@@ -165,6 +169,41 @@ export function Brokerages() {
             what a brokerage connection is would be read after the choice it
             explains. The same lead sits above the cards there instead. */}
         <p className="accounts-lead-stacked">{t('plugins:brokerages.intro')}</p>
+        {/* One grid for both kinds: a native account is a broker beside the
+            others, and a strip of its own above them lost the row gap and read
+            as a different thing. */}
+        <div className="broker-cards">
+          {nativeBrokers.map((broker) => (
+            <NativeBrokerCard key={broker.name} broker={broker} />
+          ))}
+          {!listError &&
+            !(loadingOffers || loadingCatalog) &&
+            ordered.map((broker) => (
+              <BrokerageCard
+                key={broker.b.name}
+                broker={broker}
+                connecting={oauth.connectingName === broker.b.name}
+                toggling={togglingName === broker.b.name}
+                onConnect={() => requestConnect(broker)}
+                onToggle={(enabled) => void toggle(broker.b, broker.row, enabled)}
+                manage={{
+                  workspaces,
+                  workspacesLoading,
+                  refreshing: oauth.refreshingName === broker.b.name,
+                  onDisconnect: () => oauth.disconnect(broker.b.name),
+                  onRefreshSchemas: () => oauth.refreshSchemas(broker.b.name),
+                  onRequestRemove: () => {
+                    oauth.cancelPending();
+                    setRemovingName(broker.b.name);
+                  },
+                  // The row's other home, where its address and headers are
+                  // editable. Pushed like any detail, so Back returns here.
+                  onOpenInMcpTab: () => openDetail({ kind: 'server', name: broker.b.name }),
+                  onOpen: () => detail.open(broker.b.name),
+                }}
+              />
+            ))}
+        </div>
         {listError ? (
           <LoadFailed
             what={t('plugins:loadFailed.brokerages')}
@@ -177,38 +216,9 @@ export function Brokerages() {
         ) : loadingOffers || loadingCatalog ? (
           <ListSkeleton rows={2} />
         ) : shipped.length === 0 ? (
-          <ListEmpty>{t('plugins:brokerages.none')}</ListEmpty>
+          nativeBrokers.length === 0 && <ListEmpty>{t('plugins:brokerages.none')}</ListEmpty>
         ) : (
-          <>
-            <div className="broker-cards">
-              {ordered.map((broker) => (
-                <BrokerageCard
-                  key={broker.b.name}
-                  broker={broker}
-                  connecting={oauth.connectingName === broker.b.name}
-                  toggling={togglingName === broker.b.name}
-                  onConnect={() => requestConnect(broker)}
-                  onToggle={(enabled) => void toggle(broker.b, broker.row, enabled)}
-                  manage={{
-                    workspaces,
-                    workspacesLoading,
-                    refreshing: oauth.refreshingName === broker.b.name,
-                    onDisconnect: () => oauth.disconnect(broker.b.name),
-                    onRefreshSchemas: () => oauth.refreshSchemas(broker.b.name),
-                    onRequestRemove: () => {
-                      oauth.cancelPending();
-                      setRemovingName(broker.b.name);
-                    },
-                    // The row's other home, where its address and headers are
-                    // editable. Pushed like any detail, so Back returns here.
-                    onOpenInMcpTab: () => openDetail({ kind: 'server', name: broker.b.name }),
-                    onOpen: () => detail.open(broker.b.name),
-                  }}
-                />
-              ))}
-            </div>
-            {!detailData && removeStrip}
-          </>
+          !detailData && removeStrip
         )}
       </AccountsLayout>
 

@@ -55,6 +55,10 @@
         "label": "自选列表",
         "desc": "读取自选列表，增删标的，并可新建或删除整个列表。"
       },
+      "market_reference": {
+        "label": "交易日历与标的",
+        "desc": "交易时段、休市日与标的目录，用于确认可交易的品种。"
+      },
       "scanners": {
         "label": "已保存的选股条件",
         "desc": "读取你保存的选股器，并可新建、运行或修改。"
@@ -114,8 +118,9 @@
     "exclusiveNote": "会断开此账户已关联的其他 AI 应用",
     "exclusiveWarning": "该账户只允许连接一个 AI 平台，因此在此连接会取代当前已连接的那一个。",
     "grantedNone": "未授予任何操作",
-    "intro": "连接之前不会向券商发送任何数据，每次连接前都会先询问 Agent 可以在其中做什么。",
+    "intro": "管理 Agent 可以使用的券商账户。连接器在登录时询问 Agent 可执行的操作；由部署管理的账户在服务器上配置。",
     "none": "此版本未内置券商连接器。",
+    "nativeLiveApproval": "实盘订单始终需要明确批准。",
     "notAdded": "未添加",
     "openInMcp": "在连接器中打开",
     "redirectedNote": "指向自定义地址",
@@ -142,8 +147,10 @@
     },
     "coverage": {
       "moomoo": "美国、大中华区、日本和东南亚",
-      "webull": "股票、期权、期货、事件合约和加密货币"
-    }
+      "webull": "股票、期权、期货、事件合约和加密货币",
+      "alpaca": "美国股票、期权与加密货币"
+    },
+    "nativeConfigured": "由当前部署配置"
   },
   "oauth": {
     "continueInBrowserTitle": "已在浏览器中打开登录页面",

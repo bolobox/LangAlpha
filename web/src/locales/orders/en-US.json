@@ -135,6 +135,25 @@
     "thread": "Conversation",
     "openThread": "Open the conversation"
   },
+  "alpaca": {
+    "orderClass": "Order structure",
+    "bracket": "Bracket",
+    "oco": "One cancels the other (OCO)",
+    "oto": "One triggers the other (OTO)",
+    "mleg": "Multi-leg",
+    "takeProfit": "Take-profit limit",
+    "stopLoss": "Stop-loss trigger",
+    "stopLossLimit": "Stop-loss limit",
+    "trailPrice": "Trail amount",
+    "trailPercent": "Trail percentage",
+    "trail": "Updated trail",
+    "legs": "Option legs",
+    "positionIntent": "Position intent",
+    "buyToOpen": "Buy to open",
+    "buyToClose": "Buy to close",
+    "sellToOpen": "Sell to open",
+    "sellToClose": "Sell to close"
+  },
   "statusGroup": {
     "awaiting": "Awaiting your approval",
     "open": "Open at the broker",

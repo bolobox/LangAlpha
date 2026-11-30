@@ -149,6 +149,11 @@ class CapabilityGroup:
 GROUPS: tuple[CapabilityGroup, ...] = (
     CapabilityGroup(key="market_data", order=10, tone="neutral"),
     CapabilityGroup(key="watchlists", order=20, tone="neutral"),
+    # Market sessions, holidays and the asset catalog. Not account data and not
+    # a price feed: what resolves a symbol and tells the agent when it can
+    # trade it. No shipped MCP broker curates it, so it reaches the consent
+    # dialog only for a broker that declares it (a native one).
+    CapabilityGroup(key="market_reference", order=25, tone="neutral"),
     CapabilityGroup(key="scanners", order=30, tone="neutral"),
     CapabilityGroup(key="alerts", order=40, tone="neutral"),
     # Saved chart setups: the layouts and the indicators applied to them,
@@ -809,6 +814,16 @@ def groups_for(brokerage: str | None) -> tuple[CapabilityGroup, ...]:
     if not curated:
         return ()
     return tuple(sorted((_BY_KEY[k] for k in curated), key=lambda g: g.order))
+
+
+def groups_for_keys(keys: Iterable[str]) -> tuple[CapabilityGroup, ...]:
+    """The curated groups named by ``keys``, in display order.
+
+    For a broker we run ourselves, whose groups are a fact of its configuration
+    rather than a consent choice: the same keys, so the same card, without a
+    catalog row to derive them from.
+    """
+    return tuple(sorted((_BY_KEY[k] for k in keys if k in _BY_KEY), key=lambda g: g.order))
 
 
 def group_keys_for(brokerage: str | None) -> tuple[str, ...]:

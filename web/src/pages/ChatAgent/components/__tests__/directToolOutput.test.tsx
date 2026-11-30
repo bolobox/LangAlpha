@@ -88,6 +88,27 @@ describe('the panel an order receipt opens', () => {
     isComplete: true,
   };
 
+  it.each([
+    ['paper', 'get_account', 'plugins:detail.orderModePaper'],
+    ['live', 'live_get_account', 'plugins:detail.orderModeLive'],
+  ])('shows Alpaca as the broker and %s as a separate mode', (mode, tool, badge) => {
+    const toolName = `alpaca_${mode}_get_account`;
+    const process = {
+      toolName,
+      toolCall: { id: 'call-2', name: toolName, args: {} },
+      toolCallResult: {
+        content: JSON.stringify({ status: 'ACTIVE' }),
+        artifact: { direct_mcp: { server: `alpaca-${mode}`, tool } },
+      },
+      isComplete: true,
+    };
+    renderWithProviders(<ToolCallDetailView toolCallProcess={process as never} />);
+
+    expect(screen.getByText('Alpaca')).toBeInTheDocument();
+    expect(screen.getByText(badge)).toBeInTheDocument();
+    expect(screen.getByText('Get account')).toBeInTheDocument();
+  });
+
   it('is the call, with no second receipt and the account masked throughout', () => {
     const { container } = renderWithProviders(<ToolCallDetailView toolCallProcess={PROCESS as never} />);
 

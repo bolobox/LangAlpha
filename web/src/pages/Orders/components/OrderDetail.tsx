@@ -37,12 +37,28 @@ import {
 } from '../utils/format';
 import { ORDER_ACTION_KEY } from '../utils/labels';
 
+const ALPACA_ORDER_CLASS = {
+  bracket: 'orders:alpaca.bracket',
+  oco: 'orders:alpaca.oco',
+  oto: 'orders:alpaca.oto',
+  mleg: 'orders:alpaca.mleg',
+} as const;
+
+const POSITION_INTENT = {
+  buy_to_open: 'orders:alpaca.buyToOpen',
+  buy_to_close: 'orders:alpaca.buyToClose',
+  sell_to_open: 'orders:alpaca.sellToOpen',
+  sell_to_close: 'orders:alpaca.sellToClose',
+} as const;
+
 function Body({
   order,
   valuesHidden,
+  vendorLabel,
 }: {
   order: OrderAttempt;
   valuesHidden: boolean;
+  vendorLabel: string;
 }) {
   const { t } = useTranslation();
   const locale = useLocale();
@@ -62,6 +78,10 @@ function Body({
   const avgFillPrice = fillFigure(order.avg_fill_price);
   const limitPrice = orderLimitPrice(summary, { hidden: valuesHidden, locale });
   const stopPrice = orderStopPrice(summary, { hidden: valuesHidden, locale });
+  const alpaca = summary?.alpaca;
+  const orderClass = alpaca?.order_class;
+  const amount = (value: string) => orderAmount(value, summary?.currency, { hidden: valuesHidden, locale });
+  const combo = summary?.instrument?.kind === 'combo' ? summary.instrument : null;
 
   return (
     <>
@@ -100,6 +120,30 @@ function Body({
               {stopPrice}
             </DetailField>
           )}
+          {orderClass && orderClass !== 'simple' && (
+            <DetailField label={t('orders:alpaca.orderClass')}>{t(ALPACA_ORDER_CLASS[orderClass])}</DetailField>
+          )}
+          {alpaca?.position_intent && (
+            <DetailField label={t('orders:alpaca.positionIntent')}>{t(POSITION_INTENT[alpaca.position_intent])}</DetailField>
+          )}
+          {alpaca?.take_profit && (
+            <DetailField label={t('orders:alpaca.takeProfit')}>{amount(alpaca.take_profit.limit_price)}</DetailField>
+          )}
+          {alpaca?.stop_loss && (
+            <DetailField label={t('orders:alpaca.stopLoss')}>{amount(alpaca.stop_loss.stop_price)}</DetailField>
+          )}
+          {alpaca?.stop_loss?.limit_price && (
+            <DetailField label={t('orders:alpaca.stopLossLimit')}>{amount(alpaca.stop_loss.limit_price)}</DetailField>
+          )}
+          {alpaca?.trail_price && (
+            <DetailField label={t('orders:alpaca.trailPrice')}>{amount(alpaca.trail_price)}</DetailField>
+          )}
+          {alpaca?.trail_percent && (
+            <DetailField label={t('orders:alpaca.trailPercent')}>{valuesHidden ? HIDDEN : `${alpaca.trail_percent}%`}</DetailField>
+          )}
+          {alpaca?.trail && (
+            <DetailField label={t('orders:alpaca.trail')}>{valuesHidden ? HIDDEN : alpaca.trail}</DetailField>
+          )}
           <DetailField label={t('orders:detail.timeInForce')}>
             {tifKey ? t(tifKey) : summary.time_in_force || none}
           </DetailField>
@@ -109,6 +153,22 @@ function Body({
           {summary.note && (
             <DetailField label={t('orders:detail.note')}>{summary.note}</DetailField>
           )}
+        </DetailSection>
+      )}
+
+      {order.vendor === 'alpaca' && !!combo?.legs?.length && (
+        <DetailSection title={t('orders:alpaca.legs')}>
+          {combo.legs.map((leg, index) => {
+            const intent = typeof leg.position_intent === 'string' && Object.hasOwn(POSITION_INTENT, leg.position_intent)
+              ? POSITION_INTENT[leg.position_intent as keyof typeof POSITION_INTENT]
+              : null;
+            return (
+              <DetailField key={index} label={typeof leg.symbol === 'string' ? leg.symbol : none}>
+                {intent ? t(intent) : none}
+                {typeof leg.ratio_qty === 'number' && ` · ×${valuesHidden ? HIDDEN : leg.ratio_qty}`}
+              </DetailField>
+            );
+          })}
         </DetailSection>
       )}
 
@@ -188,7 +248,7 @@ function Body({
       )}
 
       <DetailSection title={t('orders:detail.provenance')}>
-        <DetailField label={t('orders:detail.vendor')}>{order.vendor}</DetailField>
+        <DetailField label={t('orders:detail.vendor')}>{vendorLabel}</DetailField>
         <DetailField label={t('orders:detail.account')}>
           {order.account_ref ? maskAccountId(order.account_ref) : none}
         </DetailField>
@@ -294,7 +354,7 @@ export function OrderDetail({
                 className="text-[0.6875rem]"
                 style={{ color: 'var(--color-text-tertiary)' }}
               >
-                {order.vendor}
+                {vendorLabel}
                 {order.account_ref ? ` · ${maskAccountId(order.account_ref)}` : ''}
               </span>
             </div>
@@ -323,7 +383,7 @@ export function OrderDetail({
       ) : error || !order ? (
         <ListError>{t('orders:detail.notFound')}</ListError>
       ) : (
-        <Body order={order} valuesHidden={valuesHidden} />
+        <Body order={order} valuesHidden={valuesHidden} vendorLabel={vendorLabel} />
       )}
     </DetailOverlay>
   );

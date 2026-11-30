@@ -69,6 +69,9 @@ export function OrderFilters({
 }) {
   const { t } = useTranslation();
   const { data: brokerages } = useBrokerages();
+  const brokerOptions = new Map(
+    [...(brokerages ?? []), ...(nativeBrokerages ?? [])].map((broker) => [broker.name, broker.label]),
+  );
   const all = t('orders:filter.all');
   const active =
     !!filters.vendor || !!filters.mode || !!filters.status || !!filters.asset_class;
@@ -81,9 +84,9 @@ export function OrderFilters({
         onChange={(vendor) => onChange({ ...filters, vendor: vendor || null })}
       >
         <option value="">{all}</option>
-        {[...(brokerages ?? []), ...(nativeBrokerages ?? [])].map((b) => (
-          <option key={b.name} value={b.name}>
-            {b.label}
+        {Array.from(brokerOptions, ([name, label]) => (
+          <option key={name} value={name}>
+            {label}
           </option>
         ))}
       </Select>

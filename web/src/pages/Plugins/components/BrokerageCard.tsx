@@ -297,7 +297,7 @@ export function BrokerageCard({
       {showDescription && <p className="broker-card-desc">{description}</p>}
 
       {groups.length > 0 && vendor && (
-        <BrokerCapabilities vendor={vendor} granted={granted} />
+        <BrokerCapabilities name={vendor.name} capabilities={groups} granted={granted} />
       )}
 
       {/* The action and what it costs, side by side: a note about connecting
@@ -339,22 +339,24 @@ export function BrokerageCard({
  * every broker and which this card would only repeat, or get wrong after the
  * user changed it.
  */
-function BrokerCapabilities({
-  vendor,
+export function BrokerCapabilities({
+  name,
+  capabilities,
   granted,
 }: {
-  vendor: Brokerage;
+  /** The broker's name, which is also the translation key for where it trades. */
+  name: string;
+  capabilities: CapabilityGroup[];
   granted: string[] | null;
 }) {
   const { t, i18n } = useTranslation();
-  const groups = vendor.capabilities ?? [];
-  const access = groups.filter((group) => !group.rung);
-  const orders = groups.filter((group) => group.rung);
-  const furthest = activeRungs(vendor, granted).rungs.at(-1);
+  const access = capabilities.filter((group) => !group.rung);
+  const orders = capabilities.filter((group) => group.rung);
+  const furthest = activeRungs({ capabilities }, granted).rungs.at(-1);
   // Where the broker trades, for the brokers whose registry entry says so.
   // Written here rather than read off the vendor's paragraph, which is the
   // agent's and in English.
-  const coverageKey = `plugins:brokerages.coverage.${vendor.name}`;
+  const coverageKey = `plugins:brokerages.coverage.${name}`;
   const reachKey = furthest && `plugins:brokerages.card.reach.${furthest.key}`;
   let ordersNote: string | null = null;
   if (orders.length === 0) ordersNote = t('plugins:brokerages.card.noOrders');

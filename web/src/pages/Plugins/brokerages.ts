@@ -263,7 +263,9 @@ export function connectAsks(vendor: Brokerage | null | undefined): boolean {
  * can this broker do about orders -- which the row, the badges and the detail
  * all ask in exactly these words.
  */
-export function orderRungs(vendor: Brokerage | null | undefined): CapabilityGroup[] {
+export function orderRungs(
+  vendor: { capabilities?: CapabilityGroup[] } | null | undefined,
+): CapabilityGroup[] {
   return (vendor?.capabilities ?? []).filter((group) => group.rung);
 }
 
@@ -277,7 +279,7 @@ export function orderRungs(vendor: Brokerage | null | undefined): CapabilityGrou
  * a key the registry no longer offers expands to no tools at all.
  */
 export function activeRungs(
-  vendor: Brokerage | null | undefined,
+  vendor: { capabilities?: CapabilityGroup[] } | null | undefined,
   granted: string[] | null | undefined,
 ): { rungs: CapabilityGroup[]; settled: boolean } {
   const offered = orderRungs(vendor);

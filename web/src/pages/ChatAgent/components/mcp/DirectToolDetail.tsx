@@ -1,12 +1,13 @@
 import React from 'react';
 import { useTranslation } from 'react-i18next';
 import { Ban, XCircle, type LucideIcon } from 'lucide-react';
+import { OrderModeBadge } from '@/components/orders/OrderModeBadge';
 import { TermCard } from '../charts/TermCard';
 import { TermCopy, TermPanelHead } from '../charts/TermPanel';
 import { ArgsTable } from './ArgsTable';
 import { JsonTree } from './JsonTree';
 import { DirectToolRowMark } from './DirectToolMark';
-import { useDirectToolVendorLabel } from './useDirectToolVendor';
+import { alpacaModeForServer, useDirectToolVendorLabel } from './useDirectToolVendor';
 import {
   directToolRejectionReason,
   directToolIdentity,
@@ -113,13 +114,16 @@ export function DirectToolDetail({
   const { t } = useTranslation();
   const parsed = directToolIdentity(toolName, artifact) || { server: '', tool: toolName };
   const vendorLabel = useDirectToolVendorLabel(parsed.server);
+  const mode = alpacaModeForServer(parsed.server);
+  const toolLabel = humanizeKey(mode === 'live' ? parsed.tool.replace(/^live_/, '') : parsed.tool);
   const result = parseDirectToolResult(content, isFailed);
   const copyText = resultText(result);
 
   return (
     <>
       <TermPanelHead
-        title={humanizeKey(parsed.tool)}
+        title={toolLabel}
+        aside={mode && <OrderModeBadge mode={mode} />}
         sub={
           <>
             {vendorLabel && (
